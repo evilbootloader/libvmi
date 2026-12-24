@@ -796,13 +796,9 @@ xen_init_vmi(
         xen->max_gpfn = ((xen->info.max_pages << (XC_PAGE_SHIFT-10)) * 1024) >> XC_PAGE_SHIFT;
     }
 
-    /* read max memory and unlock memory to dynamically allocate gfns later on */
-    xen->original_max_mem = xen->max_gpfn * XC_PAGE_SIZE;
-    if ( xen->libxcw.xc_domain_setmaxmem(xen->xchandle, xen->domainid, ~0) < 0 ) {
-        errprint("Failed to unlock memory bounds for Xen.\n");
-        ret = VMI_FAILURE;
-        goto _bail;
-    }
+    /* the domain's memory limit, raised page by page in xen_alloc_gfn: without a limit the guest
+     * could take all of the host's free memory while it is introspected */
+    xen->max_mem_kb = (uint64_t)xen->info.max_pages << (XC_PAGE_SHIFT-10);
 
     ret = xen_setup_live_mode(vmi);
 
@@ -850,10 +846,6 @@ xen_destroy(
     {
         xen_events_destroy(vmi);
     }
-
-    /* restore original max memory */
-    if (xen->libxcw.xc_domain_setmaxmem(xen->xchandle, xen->domainid, xen->original_max_mem) < 0)
-        errprint("Failed to restore memory bounds for Xen.\n");
 
     xc_interface *xchandle = xen_get_xchandle(vmi);
     if ( xchandle )
@@ -2713,13 +2705,22 @@ status_t xen_alloc_gfn(
     uint64_t gfn)
 {
     xen_instance_t *xen = xen_get_instance(vmi);
-    int rc = xen->libxcw.xc_domain_populate_physmap_exact(xen->xchandle, xen->domainid,
-             1, 0, 0, &gfn);
+    uint64_t raised = xen->max_mem_kb + (XC_PAGE_SIZE >> 10);
+    int rc = xen->libxcw.xc_domain_setmaxmem(xen->xchandle, xen->domainid, raised);
     if (rc < 0) {
+        errprint("%s error %d raising the memory limit\n", __FUNCTION__, rc);
+        return VMI_FAILURE;
+    }
+
+    rc = xen->libxcw.xc_domain_populate_physmap_exact(xen->xchandle, xen->domainid,
+            1, 0, 0, &gfn);
+    if (rc < 0) {
+        xen->libxcw.xc_domain_setmaxmem(xen->xchandle, xen->domainid, xen->max_mem_kb);
         errprint("%s error %d allocating gfn\n", __FUNCTION__, rc);
         return VMI_FAILURE;
     }
 
+    xen->max_mem_kb = raised;
     vmi->max_physical_address = MAX(vmi->max_physical_address, (gfn + 1) << vmi->page_shift);
 
     return VMI_SUCCESS;
@@ -2736,6 +2737,9 @@ status_t xen_free_gfn(
         errprint("%s error %d freeing gfn\n", __FUNCTION__, rc);
         return VMI_FAILURE;
     }
+
+    xen->max_mem_kb -= XC_PAGE_SIZE >> 10;
+    xen->libxcw.xc_domain_setmaxmem(xen->xchandle, xen->domainid, xen->max_mem_kb);
 
     return VMI_SUCCESS;
 }

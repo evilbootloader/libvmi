@@ -275,7 +275,8 @@ status_t windows_pte_to_paddr(
 
         dbprint(VMI_DEBUG_PTERESOLVE, "--PTEResolve: Prototype PTE value = 0x%.16"PRIx64"\n", value_proto);
 
-        vmi->arch_interface.set_pte_values[info->pm](info, value_proto, 0);
+        /* the previous value says that this is a prototype PTE already, which can't lead to another */
+        vmi->arch_interface.set_pte_values[info->pm](info, value_proto, pte_value);
         if (VMI_FAILURE == windows_pte_to_paddr(vmi, info)) {
             dbprint(VMI_DEBUG_PTERESOLVE, "--PTEResolve: failed to translate Prototype PTE value = 0x%.16"PRIx64"\n", value_proto);
             return VMI_FAILURE;

@@ -70,7 +70,7 @@ typedef struct xen_instance {
 
     uint64_t max_gpfn;    /**< result of xc_domain_maximum_gpfn/2() */
 
-    uint64_t original_max_mem;    /**< holds the original max memory at start */
+    uint64_t max_mem_kb;    /**< the domain's memory limit, with the pages added by xen_alloc_gfn */
 
     GTree *domains; /**< tree for running xen domains */
 

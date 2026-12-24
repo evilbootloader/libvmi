@@ -1333,9 +1333,18 @@ status_t vmi_read_addr(
     addr_t *value) NOEXCEPT;
 
 /**
+ * Where a string read from the guest is cut: Linux' longest argument (MAX_ARG_STRLEN), twice the
+ * longest Windows string (UNICODE_STRING). The guest decides where a string ends, so without a
+ * limit it decides how much memory a read takes.
+ */
+#define VMI_READ_STR_MAX (128 * 1024)
+
+/**
  * Reads a null terminated string from memory, starting at
  * the given virtual address.  The returned value must be
  * freed by the caller.
+ * A string that does not end within VMI_READ_STR_MAX bytes is cut at the end of the page
+ * that reaches it: its length is VMI_READ_STR_MAX or more.
  *
  * @param[in] vmi LibVMI instance
  * @param[in] ctx Access context

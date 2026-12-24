@@ -520,7 +520,7 @@ vmi_read_str(
         len += read_len;
         ret[len] = '\0';
         _ctx.addr += read_len;
-    } while (read_more);
+    } while (read_more && len < VMI_READ_STR_MAX);
 
     return ret;
 }
@@ -571,7 +571,7 @@ vmi_read_wstr(
         len += read_len;
         ret[len / 2] = 0;
         _ctx.addr += read_len;
-    } while (read_more);
+    } while (read_more && len < VMI_READ_STR_MAX);
 
     return ret;
 }

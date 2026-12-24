@@ -542,6 +542,9 @@ v2p_cache_get(
     return VMI_SUCCESS;
 }
 
+#define V2P_CACHE_MAX_PAGES  65536   /* 256 MiB of an address space, about 2 MiB of ours */
+#define V2P_CACHE_MAX_SPACES 1024
+
 void
 v2p_cache_set(
     vmi_instance_t vmi,
@@ -562,7 +565,15 @@ v2p_cache_set(
     GHashTable *v = g_hash_table_lookup(vmi->v2p_cache, key);
     gboolean new_process_space = FALSE;
 
+    /* One walk over guest memory adds an entry a page and nothing flushes the cache meanwhile.
+     * Started over when full: what is needed is translated again. */
+    if ( v && g_hash_table_size(v) >= V2P_CACHE_MAX_PAGES )
+        g_hash_table_remove_all(v);
+
     if ( !v ) {
+        if ( g_hash_table_size(vmi->v2p_cache) >= V2P_CACHE_MAX_SPACES )
+            g_hash_table_remove_all(vmi->v2p_cache);
+
         new_process_space = TRUE;
 
         v = g_hash_table_new(g_direct_hash, g_direct_equal);
