@@ -1054,8 +1054,9 @@ vmi_clone_reader(
         return VMI_FAILURE;
 
     /*
-     * Fields of the shared OS data that are only filled in on first use have
-     * to be resolved now, the clones must not write to it.
+     * The process name's offset is filled in on first use. Resolved now: the
+     * clones share the OS data and must not write to it. The Windows version is
+     * filled in on use as well, if windows_init() could not tell it.
      */
     if (VMI_OS_WINDOWS == parent->os_type) {
         addr_t unused;
@@ -1097,21 +1098,14 @@ vmi_clone_reader(
     g_rw_lock_init(&_vmi->events_lock);
 
     /* Each clone has its own caches */
-    _vmi->pid_cache = NULL;
-    _vmi->sym_cache = NULL;
-    _vmi->rva_cache = NULL;
-    _vmi->v2p_cache = NULL;
     pid_cache_init(_vmi);
     sym_cache_init(_vmi);
     rva_cache_init(_vmi);
     v2p_cache_init(_vmi);
 
 #ifdef ENABLE_PAGE_CACHE
-    _vmi->memory_cache = NULL;
-    _vmi->memory_cache_lru = NULL;
     memory_cache_init(_vmi, parent->get_data_callback, parent->release_data_callback,
                       parent->memory_cache_age);
-    _vmi->memory_cache_size_max = parent->memory_cache_size_max;
 #else
     _vmi->last_used_page = NULL;
     _vmi->last_used_page_key = 0;

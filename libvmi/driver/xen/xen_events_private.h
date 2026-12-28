@@ -130,14 +130,11 @@ typedef struct {
         vm_event_7_back_ring_t back_ring_7;
     };
     xen_pfn_t max_gpfn;
-    /* Experimental, v7-only per-vCPU batch dispatcher, NULL by default. */
+    /* The parallel dispatcher's workers (v7 only), NULL while events are processed serially */
     struct xen_vcpu_batch *vcpu_batch;
     /*
-     * While set, the parallel dispatcher takes requests until the ring is
-     * empty and every one is answered, with no budget and no deadline. Set by
-     * the callers that need the ring empty afterwards, with the domain paused
-     * or gone so that it terminates: applying deferred clears and swaps, and
-     * destroying the events.
+     * Take every request on the ring, see process_requests_7_parallel(). Only
+     * with the domain paused or gone, or it need not end.
      */
     bool drain_requests;
     uint32_t monitor_capabilities;

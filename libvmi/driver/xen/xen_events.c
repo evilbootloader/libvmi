@@ -792,13 +792,9 @@ void process_response ( event_response_t response, vmi_event_t *event, vm_event_
                                    rsp->data.emul.read.size);
 
                             /*
-                             * Not freed when it is the registered event's: with
-                             * parallel events `event` is a copy, and freeing
-                             * through the copy left the registered event's
-                             * pointer dangling for the next copy to free again
-                             * (review L-19). What the callback set on its copy
-                             * is freed as before; what the user set on the
-                             * registered event stays the user's.
+                             * A buffer of the registered event stays the
+                             * user's: with parallel events `event` is a copy,
+                             * and other copies still point at it.
                              */
                             if ( !event->emul_read->dont_free
                                  && event->emul_read != events_registered_event(event)->emul_read ) {
@@ -3420,8 +3416,7 @@ static void encode_response_v7(const vm_event_compat_t *vmec,
  * deadline. The callers set it with the domain paused or gone, so no vCPU
  * places more than the one request it is blocked on and the drain ends.
  *
- * vmi_events_set_parallel() starts the workers. LIBVMI_VCPU_BATCH=1 starts
- * them at init but keeps the callbacks serialized, for debugging.
+ * vmi_events_set_parallel() starts the workers.
  */
 #define PARALLEL_REQUESTS_PER_VCPU 32       /* requests taken per vCPU before draining */
 #define PARALLEL_LISTEN_BUDGET_US  10000    /* time spent taking requests before draining */
@@ -3453,12 +3448,13 @@ static void answer_invalid_request_7(xen_events_t *xe, const vm_event_7_request_
 /*
  * Shared by the listener, the workers and the clone readers: xce_handle
  * (xc_evtchn_notify from every worker, poll/pending/unmask from the listener
- * only), the xc handle and the foreign memory handle behind the reads. None
- * of the three is documented thread-safe. xenevtchn.h warns against sharing
- * a handle between threads that poll it, which only the listener does; the
- * workers' notify is one ioctl each, and the reads are mmap and munmap of
+ * only), the xc handle and the foreign memory handle behind the reads. The xc
+ * handle is opened for use by several threads (no XC_OPENFLAG_NON_REENTRANT).
+ * The other two are not documented thread-safe. xenevtchn.h warns against
+ * sharing a handle between threads that poll it, which only the listener does;
+ * the workers' notify is one ioctl each, and the reads are mmap and munmap of
  * foreign pages, both serialised in the kernel. That is the assumption this
- * design rests on and it has not been proven beyond running (review L-18).
+ * design rests on and it has not been proven beyond running.
  */
 
 typedef struct xen_vcpu_job {
@@ -3479,8 +3475,6 @@ struct xen_vcpu_batch {
     xen_vcpu_worker_t *workers;
     GAsyncQueue *done_queue;        /* answered jobs, freed by the listener */
     GMutex ring_lock;               /* producing responses and checking the ring */
-    GMutex callback_lock;           /* serializes the callbacks if serialize_callbacks */
-    gboolean serialize_callbacks;
 };
 
 static void reply_7(xen_vcpu_batch_t *batch, xen_vcpu_job_t *job)
@@ -3516,9 +3510,6 @@ static gpointer xen_vcpu_worker_main(gpointer opaque)
             return NULL;
         }
 
-        if (batch->serialize_callbacks)
-            g_mutex_lock(&batch->callback_lock);
-
         /*
          * The whole request counts as being in a callback, so clearing an
          * event is deferred while any worker may still be looking it up.
@@ -3527,9 +3518,6 @@ static gpointer xen_vcpu_worker_main(gpointer opaque)
         job->result = process_request(vmi, &job->vmec);
         callback_end(vmi);
         events_set_callback_copy(NULL, NULL);
-
-        if (batch->serialize_callbacks)
-            g_mutex_unlock(&batch->callback_lock);
 
         reply_7(batch, job);
         g_async_queue_push(batch->done_queue, job);
@@ -3558,12 +3546,11 @@ static void xen_vcpu_batch_shutdown(xen_vcpu_batch_t *batch)
     }
     g_async_queue_unref(batch->done_queue);
     g_mutex_clear(&batch->ring_lock);
-    g_mutex_clear(&batch->callback_lock);
     g_free(batch->workers);
     g_free(batch);
 }
 
-static xen_vcpu_batch_t *xen_vcpu_batch_create(vmi_instance_t vmi, gboolean serialize_callbacks)
+static xen_vcpu_batch_t *xen_vcpu_batch_create(vmi_instance_t vmi)
 {
     uint32_t n = vmi->num_vcpus;
     if (!n)
@@ -3573,10 +3560,8 @@ static xen_vcpu_batch_t *xen_vcpu_batch_create(vmi_instance_t vmi, gboolean seri
     batch->workers = g_new0(xen_vcpu_worker_t, n);
     batch->n_vcpus = n;
     batch->vmi = vmi;
-    batch->serialize_callbacks = serialize_callbacks;
     batch->done_queue = g_async_queue_new();
     g_mutex_init(&batch->ring_lock);
-    g_mutex_init(&batch->callback_lock);
 
     for (uint32_t i = 0; i < n; ++i) {
         xen_vcpu_worker_t *worker = &batch->workers[i];
@@ -3627,8 +3612,8 @@ static status_t process_requests_7_parallel(vmi_instance_t vmi, uint32_t *reques
                 /*
                  * Consumed and answered all the same, or it stays at the
                  * head of the ring for every listen after this one and the
-                 * vCPU that placed it waits forever (review L-17). Only the
-                 * header is read, which every ring version lays out alike.
+                 * vCPU that placed it waits forever. Only the header is read,
+                 * which every ring version lays out alike.
                  */
                 g_mutex_lock(&batch->ring_lock);
                 answer_invalid_request_7(xe, req);
@@ -3682,7 +3667,6 @@ status_t xen_events_set_parallel(vmi_instance_t vmi, bool enable)
     if ( !xe )
         return VMI_FAILURE;
 
-    /* Also stops workers started with LIBVMI_VCPU_BATCH */
     if ( !enable ) {
         xen_vcpu_batch_shutdown(xe->vcpu_batch);
         xe->vcpu_batch = NULL;
@@ -3696,12 +3680,11 @@ status_t xen_events_set_parallel(vmi_instance_t vmi, bool enable)
     }
 
     if ( !xe->vcpu_batch ) {
-        xe->vcpu_batch = xen_vcpu_batch_create(vmi, FALSE);
+        xe->vcpu_batch = xen_vcpu_batch_create(vmi);
         if ( !xe->vcpu_batch )
             return VMI_FAILURE;
     }
 
-    xe->vcpu_batch->serialize_callbacks = FALSE;
     vmi->parallel_events = TRUE;
 
     dbprint(VMI_DEBUG_XEN, "Processing the events of %u vCPUs in parallel\n", xe->vcpu_batch->n_vcpus);
@@ -3731,7 +3714,7 @@ status_t process_requests_7(vmi_instance_t vmi, uint32_t *requests_processed)
                      req->version, 0x00000007);
             /*
              * The request is consumed already (ring_get_request_and_response_7);
-             * answered too, or the vCPU that placed it waits forever (review L-17).
+             * answered too, or the vCPU that placed it waits forever.
              */
             memset(rsp, 0, sizeof(*rsp));
             rsp->version = req->version;
@@ -3802,15 +3785,6 @@ status_t init_events_7(vmi_instance_t vmi)
     BACK_RING_INIT(&xe->back_ring_7,
                    (vm_event_7_sring_t *)xe->ring_page,
                    XC_PAGE_SIZE);
-
-    if (g_strcmp0(g_getenv("LIBVMI_VCPU_BATCH"), "1") == 0) {
-        xe->vcpu_batch = xen_vcpu_batch_create(vmi, TRUE);
-        if (!xe->vcpu_batch)
-            return VMI_FAILURE;
-        fprintf(stderr, "LibVMI: v7 per-vCPU workers ON "
-                        "(%u workers; callbacks serialized)\n",
-                vmi->num_vcpus);
-    }
 
     return VMI_SUCCESS;
 }

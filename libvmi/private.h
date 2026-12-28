@@ -201,7 +201,7 @@ struct vmi_instance {
 
     uint32_t step_vcpus[MAX_SINGLESTEP_VCPUS]; /**< counter of events on vcpus for which we have internal singlestep enabled */
 
-    gint event_callback; /**< number of event callbacks libvmi is currently issuing (atomic with parallel_events) */
+    gint event_callback; /**< above zero while a request or its callback is being processed: clear and swap requests are deferred */
 
     GHashTable *clear_events; /**< table to save vmi_clear_event requests when event_callback is set */
 
@@ -223,7 +223,9 @@ struct vmi_instance {
 /*
  * With parallel events the registered event tables are read by the worker
  * threads while callbacks may register or clear events. The lock is never held
- * while a callback runs.
+ * while a callback runs. vmi_get_reg_event(), vmi_get_mem_event(),
+ * vmi_get_singlestep_event(), vmi_set_mem_event() and vmi_set_mem_event_range()
+ * read the tables without it: no event may be registered or cleared meanwhile.
  */
 static inline void events_write_lock(vmi_instance_t vmi)
 {
