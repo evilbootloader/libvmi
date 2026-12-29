@@ -128,7 +128,8 @@ typedef struct driver_interface {
         vmi_instance_t,
         unsigned long *,
         unsigned int,
-        int);
+        int,
+        int *);
     status_t (*write_ptr) (
         vmi_instance_t,
         addr_t,

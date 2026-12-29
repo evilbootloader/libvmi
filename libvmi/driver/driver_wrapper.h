@@ -394,12 +394,17 @@ driver_get_domain_status(
     return vmi->driver.get_domain_status_ptr(vmi, domain_status);
 }
 
+/*
+ * With errors, one for each page and all 0 before, the call succeeds without the frames that cannot be mapped: theirs
+ * is not 0 then, and their part of the mapping must not be touched. Without, one such frame fails it.
+ */
 static inline void *
 driver_mmap_guest(
     vmi_instance_t vmi,
     unsigned long *pfns,
     unsigned int size,
-    int prot)
+    int prot,
+    int *errors)
 {
 #ifdef ENABLE_SAFETY_CHECKS
     if (!vmi->driver.initialized || !vmi->driver.mmap_guest) {
@@ -408,7 +413,7 @@ driver_mmap_guest(
     }
 #endif
 
-    return vmi->driver.mmap_guest(vmi, pfns, size, prot);
+    return vmi->driver.mmap_guest(vmi, pfns, size, prot, errors);
 }
 
 static inline status_t

@@ -1442,8 +1442,8 @@ status_t vmi_read_va(
 /**
  * Maps num_pages of the guest's virtual memory into host, starting at the provided vaddr.
  * Each page will have it's own pointer in access_ptrs output array. Be aware that
- * not all virtual pages may be allocated and in such case, the corresponding array item
- * will be set to NULL. Remember to call munmap() on each array item afterwards.
+ * not all virtual pages may be allocated, or have memory behind the frame they are mapped to, and in
+ * such case, the corresponding array item will be set to NULL. Remember to call munmap() on each array item afterwards.
  *
  * @param[in] vmi LibVMI instance
  * @param[in] ctx Access context

@@ -2912,9 +2912,12 @@ xen_mmap_guest(
     vmi_instance_t vmi,
     unsigned long *pfns,
     unsigned int size,
-    int prot)
+    int prot,
+    int *errors)
 {
     xen_instance_t *xen = xen_get_instance(vmi);
+    if (errors && xen->libxcw.xc_map_foreign_bulk)
+        return xen->libxcw.xc_map_foreign_bulk(xen->xchandle, xen->domainid, prot, pfns, errors, size);
     return xen->libxcw.xc_map_foreign_pages(xen->xchandle, xen->domainid, prot, pfns, size);
 }
 

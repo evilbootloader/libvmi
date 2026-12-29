@@ -53,6 +53,7 @@ vmi_mmap_guest(
     page_mode_t npm = ctx->npm;
     size_t buf_offset = 0;
     unsigned long *pfns = NULL;
+    int *errors = NULL;
     unsigned int pfn_ndx = 0, i;
 
     switch (ctx->translate_mechanism) {
@@ -98,7 +99,8 @@ vmi_mmap_guest(
     }
 
     pfns = calloc(num_pages, sizeof(unsigned long));
-    if (!pfns)
+    errors = calloc(num_pages, sizeof(int));
+    if (!pfns || !errors)
         goto done;
 
     for (i = 0; i < num_pages; i++) {
@@ -122,7 +124,7 @@ vmi_mmap_guest(
     void *base_ptr = NULL;
     // do mmap only if there are pages available for mapping
     if (pfn_ndx != 0) {
-        base_ptr = (char *) driver_mmap_guest(vmi, pfns, pfn_ndx, prot);
+        base_ptr = (char *) driver_mmap_guest(vmi, pfns, pfn_ndx, prot, errors);
 
         if (MAP_FAILED == base_ptr || NULL == base_ptr) {
             dbprint(VMI_DEBUG_READ, "--failed to mmap guest memory");
@@ -132,8 +134,15 @@ vmi_mmap_guest(
 
     for (i = 0; i < num_pages; i++) {
         if (access_ptrs[i] != (void *)-1) {
+            size_t offset = (size_t)access_ptrs[i];
             // add buffer base pointer to the relative offsets since now we know its value
             access_ptrs[i] += (addr_t)base_ptr;
+
+            // the guest's page table entry can name a frame that has no memory: missing as well, and nobody else unmaps it
+            if (errors[offset / vmi->page_size]) {
+                munmap(access_ptrs[i], vmi->page_size);
+                access_ptrs[i] = NULL;
+            }
         } else {
             access_ptrs[i] = NULL;
         }
@@ -142,9 +151,8 @@ vmi_mmap_guest(
     ret = VMI_SUCCESS;
 
 done:
-    if (pfns) {
-        free(pfns);
-    }
+    free(errors);
+    free(pfns);
 
     return ret;
 }
@@ -159,7 +167,7 @@ vmi_mmap_guest_pfns(
 {
     size_t i = 0;
 
-    void *base_ptr = driver_mmap_guest(vmi, pfns, num_pages, prot);
+    void *base_ptr = driver_mmap_guest(vmi, pfns, num_pages, prot, NULL);
     if (MAP_FAILED == base_ptr || NULL == base_ptr) {
         dbprint(VMI_DEBUG_READ, "--failed to mmap guest memory");
         return VMI_FAILURE;
