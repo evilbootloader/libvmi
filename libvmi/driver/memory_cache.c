@@ -29,6 +29,7 @@
 #include <time.h>
 
 #include "private.h"
+#include "driver/memory_cache.h"
 
 struct memory_cache_entry {
     vmi_instance_t vmi;
@@ -60,7 +61,8 @@ memory_cache_entry_free(
     memory_cache_entry_t entry = (memory_cache_entry_t) data;
 
     if (entry) {
-        entry->vmi->release_data_callback(entry->vmi, entry->data, entry->length);
+        if (entry->data)
+            entry->vmi->release_data_callback(entry->vmi, entry->data, entry->length);
         g_slice_free(struct memory_cache_entry, entry);
     }
 }
@@ -97,6 +99,11 @@ validate_and_return_data(
         g_queue_unlink(vmi->memory_cache_lru,
                        lru_entry);
         g_queue_push_head_link(vmi->memory_cache_lru, lru_entry);
+
+        if (!entry->data) {
+            memory_cache_remove(vmi, entry->paddr);
+            return NULL;
+        }
     }
     entry->last_used = now;
     return entry->data;
@@ -138,13 +145,18 @@ static memory_cache_entry_t create_new_entry (vmi_instance_t vmi, addr_t paddr,
         }
     }
 
+    // Not kept when there is nothing: the guest can put memory behind the frame later
+    void *data = get_memory_data(vmi, paddr, length);
+    if (!data)
+        return NULL;
+
     memory_cache_entry_t entry = g_slice_new(struct memory_cache_entry);
     entry->vmi = vmi;
     entry->paddr = paddr;
     entry->length = length;
     entry->last_updated = time(NULL);
     entry->last_used = entry->last_updated;
-    entry->data = get_memory_data(vmi, paddr, length);
+    entry->data = data;
 
     return entry;
 
