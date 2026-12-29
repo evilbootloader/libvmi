@@ -94,7 +94,7 @@ windows_read_unicode_struct_pm(
     us->contents[buffer_len] = 0;
     us->contents[buffer_len + 1] = 0;
 
-    us->encoding = "UTF-16";
+    us->encoding = "UTF-16LE";  // "UTF-16" would take a leading U+FFFE or U+FEFF for a byte order mark
 
     return us;
 

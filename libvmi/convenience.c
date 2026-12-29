@@ -151,10 +151,12 @@ vmi_convert_str_encoding(
     const char *outencoding)
 {
     iconv_t cd = 0;
-    size_t iconv_val = 0;
+    static const uint8_t replacement[2] = { 0xFD, 0xFF };   // U+FFFD
 
     if (!in || !out)
         return VMI_FAILURE;
+
+    const bool utf16le = in->encoding && !strcmp(in->encoding, "UTF-16LE");
 
     size_t inlen = in->length;
     size_t outlen = 2 * (inlen + 1);
@@ -184,8 +186,20 @@ vmi_convert_str_encoding(
 
     // init success
 
-    iconv_val = iconv(cd, &incurr, &inlen, &outcurr, &outlen);
-    if ((size_t) - 1 == iconv_val) {
+    while ((size_t) - 1 == iconv(cd, &incurr, &inlen, &outcurr, &outlen)) {
+        /*
+         * Windows takes any row of 16-bit units for a string, also with half a surrogate pair in it. That
+         * unit is replaced, in the input, and half a unit at the end left out: the rest can be read.
+         */
+        if (utf16le && (EILSEQ == errno || EINVAL == errno)) {
+            if (inlen < sizeof(replacement))
+                break;
+            if (memcmp(incurr, replacement, sizeof(replacement))) {
+                memcpy(incurr, replacement, sizeof(replacement));
+                continue;
+            }
+        }
+
         dbprint(VMI_DEBUG_READ, "%s: iconv failed, in string '%s' length %zu, "
                 "out string '%s' length %zu\n", __FUNCTION__,
                 in->contents, in->length, out->contents, outlen);
