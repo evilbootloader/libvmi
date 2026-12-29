@@ -602,6 +602,13 @@ _bail:
     return ret;
 }
 
+/*
+ * Seconds a page of the guest stays mapped here before it is mapped again. The mapping holds the page that was
+ * behind the frame when it was made, and Xen does not say when the guest puts another one there: until then the
+ * old one is read. Mapping every page for every event is what would close that, and costs more than the events.
+ */
+#define XEN_PAGE_CACHE_AGE 10
+
 /**
  * Setup xen live mode.
  */
@@ -611,7 +618,7 @@ xen_setup_live_mode(
 {
     dbprint(VMI_DEBUG_XEN, "--xen: setup live mode\n");
     memory_cache_destroy(vmi);
-    memory_cache_init(vmi, xen_get_memory, xen_release_memory, 0);
+    memory_cache_init(vmi, xen_get_memory, xen_release_memory, XEN_PAGE_CACHE_AGE);
     return VMI_SUCCESS;
 }
 

@@ -39,6 +39,7 @@ struct memory_cache_entry {
     time_t last_updated;
     time_t last_used;
     void *data;
+    GList *lru; /* its place in memory_cache_lru */
 };
 typedef struct memory_cache_entry *memory_cache_entry_t;
 
@@ -95,11 +96,8 @@ validate_and_return_data(
         entry->data = get_memory_data(vmi, entry->paddr, entry->length);
         entry->last_updated = now;
 
-        GList* lru_entry = g_queue_find(vmi->memory_cache_lru,
-                                        GSIZE_TO_POINTER(entry->paddr));
-        g_queue_unlink(vmi->memory_cache_lru,
-                       lru_entry);
-        g_queue_push_head_link(vmi->memory_cache_lru, lru_entry);
+        g_queue_unlink(vmi->memory_cache_lru, entry->lru);
+        g_queue_push_head_link(vmi->memory_cache_lru, entry->lru);
 
         if (!entry->data) {
             memory_cache_remove(vmi, entry->paddr);
@@ -250,6 +248,7 @@ memory_cache_insert(
 
         g_hash_table_insert(vmi->memory_cache, GSIZE_TO_POINTER(paddr), entry);
         g_queue_push_head(vmi->memory_cache_lru, GSIZE_TO_POINTER(paddr));
+        entry->lru = g_queue_peek_head_link(vmi->memory_cache_lru);
 
         return entry->data;
     }
@@ -266,6 +265,11 @@ void memory_cache_remove(
         return;
     }
 
+    memory_cache_entry_t entry = g_hash_table_lookup(vmi->memory_cache, GSIZE_TO_POINTER(paddr));
+    if (!entry)
+        return;
+
+    g_queue_delete_link(vmi->memory_cache_lru, entry->lru);
     g_hash_table_remove(vmi->memory_cache, GSIZE_TO_POINTER(paddr));
 }
 
