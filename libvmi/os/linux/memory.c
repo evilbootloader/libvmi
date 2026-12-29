@@ -43,6 +43,7 @@ linux_get_taskstruct_addr_from_pid(
     linux_instance_t linux_instance = NULL;
     int pid_offset = 0;
     int tasks_offset = 0;
+    uint32_t seen = 0;
 
     if (vmi->os_data == NULL) {
         errprint("VMI_ERROR: No os_data initialized\n");
@@ -72,11 +73,12 @@ linux_get_taskstruct_addr_from_pid(
         }
 
         /* Advance in the linked list */
-        vmi_read_addr_va(vmi, curr_entry, 0, &curr_entry);
+        if (VMI_FAILURE == vmi_read_addr_va(vmi, curr_entry, 0, &curr_entry))
+            return 0;
         curr_proc = curr_entry - tasks_offset;
 
         /* if we are back at the list head, we are done */
-    } while (list_head != curr_entry);
+    } while (list_head != curr_entry && ++seen < MAX_GUEST_TASKS);
 
     return 0;
 }
@@ -91,6 +93,7 @@ linux_get_taskstruct_addr_from_pgd(
     int tasks_offset = 0;
     int mm_offset = 0;
     int pgd_offset = 0;
+    uint32_t seen = 0;
     linux_instance_t os = NULL;
 
     if (vmi->os_data == NULL) {
@@ -130,11 +133,12 @@ linux_get_taskstruct_addr_from_pgd(
         if (task_pgd == pgd || task_pgd == (pgd & ~0x1fff) )
             return next_process;
 
-        vmi_read_addr_va(vmi, next_process + tasks_offset, 0, &next_process);
+        if (VMI_FAILURE == vmi_read_addr_va(vmi, next_process + tasks_offset, 0, &next_process))
+            return 0;
         next_process -= tasks_offset;
 
         /* if we are back at the list head, we are done */
-    } while (list_head != next_process);
+    } while (list_head != next_process && ++seen < MAX_GUEST_TASKS);
 
     return 0;
 }

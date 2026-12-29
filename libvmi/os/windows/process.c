@@ -292,7 +292,7 @@ eprocess_list_search(
     }
     list_head = next_process;
 
-    while (1) {
+    for (uint32_t seen = 0; seen < MAX_GUEST_TASKS; seen++) {
         addr_t tmp_next = 0;
 
         if ( VMI_FAILURE == vmi_read_addr_va(vmi, next_process, 0, &tmp_next) )

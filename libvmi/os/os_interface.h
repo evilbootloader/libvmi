@@ -26,6 +26,12 @@
 #include "os/linux/linux.h"
 #include "os/freebsd/freebsd.h"
 
+/*
+ * Tasks a walk over the guest's list of them visits before it gives up: the list is the guest's, and one
+ * that does not come back to its head has no end. Far above what a guest has.
+ */
+#define MAX_GUEST_TASKS 65536
+
 typedef status_t (*os_get_offset_t)(vmi_instance_t vmi,
                                     const char* offset_name, addr_t *offset);
 
