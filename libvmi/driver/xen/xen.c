@@ -927,19 +927,21 @@ xen_get_memsize(
     addr_t *max_physical_address)
 {
     xen_instance_t *xen = xen_get_instance(vmi);
+    xc_domaininfo_t info = xen->info;
+    uint64_t max_gpfn = xen->max_gpfn;
 
     /* refresh memory informations */
-    xen->libxcw.xc_domain_getinfolist(xen->xchandle, xen->domainid, 1, &xen->info);
+    xen->libxcw.xc_domain_getinfolist(xen->xchandle, xen->domainid, 1, &info);
 
     if ( xen->major_version == 4 && xen->minor_version < 6 )
-        xen->max_gpfn = (uint64_t)xen->libxcw.xc_domain_maximum_gpfn(xen->xchandle, xen->domainid);
+        max_gpfn = (uint64_t)xen->libxcw.xc_domain_maximum_gpfn(xen->xchandle, xen->domainid);
     else
-        xen->libxcw.xc_domain_maximum_gpfn2(xen->xchandle, xen->domainid, (xen_pfn_t*)&xen->max_gpfn);
+        xen->libxcw.xc_domain_maximum_gpfn2(xen->xchandle, xen->domainid, (xen_pfn_t*)&max_gpfn);
 
-    if ( !xen->max_gpfn )
+    if ( !max_gpfn )
         return VMI_FAILURE;
 
-    uint64_t pages = xen->info.tot_pages + xen->info.shr_pages;
+    uint64_t pages = info.tot_pages + info.shr_pages;
 
     if ( !pages )
         dbprint(VMI_DEBUG_XEN, "--Xen reports no pages being allocated for the domain\n");
@@ -947,12 +949,18 @@ xen_get_memsize(
     /* For Xen PV domains, where xc_domain_maximum_gpfn() returns a number
      * more like nr_pages, which is usually less than max_pages or the
      * calculated number of pages based on memkb, just fake it to be sane. */
-    if ( vmi->vm_type >= PV32 && (xen->max_gpfn << XC_PAGE_SHIFT) < ((xen->info.max_pages << (XC_PAGE_SHIFT-10)) * 1024)) {
-        xen->max_gpfn = ((xen->info.max_pages << (XC_PAGE_SHIFT-10)) * 1024) >> XC_PAGE_SHIFT;
+    if ( vmi->vm_type >= PV32 && (max_gpfn << XC_PAGE_SHIFT) < ((info.max_pages << (XC_PAGE_SHIFT-10)) * 1024)) {
+        max_gpfn = ((info.max_pages << (XC_PAGE_SHIFT-10)) * 1024) >> XC_PAGE_SHIFT;
+    }
+
+    // A reader shares the driver's data with other threads, see vmi_clone_reader
+    if ( !vmi->reader_clone ) {
+        xen->info = info;
+        xen->max_gpfn = max_gpfn;
     }
 
     *allocated_ram_size = XC_PAGE_SIZE * pages;
-    *max_physical_address = (xen->max_gpfn + 1) << XC_PAGE_SHIFT;
+    *max_physical_address = (max_gpfn + 1) << XC_PAGE_SHIFT;
 
     return VMI_SUCCESS;
 }

@@ -29,6 +29,7 @@
 #include <time.h>
 
 #include "private.h"
+#include "driver/driver_wrapper.h"
 #include "driver/memory_cache.h"
 
 struct memory_cache_entry {
@@ -109,6 +110,33 @@ validate_and_return_data(
     return entry->data;
 }
 
+static inline bool
+below_max_physical_address(
+    vmi_instance_t vmi,
+    addr_t paddr,
+    uint32_t length)
+{
+    return length <= vmi->max_physical_address && paddr <= vmi->max_physical_address - length;
+}
+
+/*
+ * The guest can put memory above what was its highest frame when the instance was made. Asked only for an
+ * address above the last answer, where it is two calls to the hypervisor instead of the mapping.
+ */
+static bool
+max_physical_address_was_raised(
+    vmi_instance_t vmi)
+{
+    uint64_t ram_size;
+    addr_t max;
+
+    if (VMI_FAILURE == driver_get_memsize(vmi, &ram_size, &max) || max <= vmi->max_physical_address)
+        return false;
+
+    vmi->max_physical_address = max;
+    return true;
+}
+
 static memory_cache_entry_t create_new_entry (vmi_instance_t vmi, addr_t paddr,
         uint32_t length)
 {
@@ -124,7 +152,8 @@ static memory_cache_entry_t create_new_entry (vmi_instance_t vmi, addr_t paddr,
 
     if (vmi->vm_type == HVM || vmi->vm_type == NORMAL) {
         if ( !vmi->memmap ) {
-            if ( paddr + length > vmi->max_physical_address ) {
+            if ( !below_max_physical_address(vmi, paddr, length) &&
+                    !(max_physical_address_was_raised(vmi) && below_max_physical_address(vmi, paddr, length)) ) {
                 goto err_exit;
             }
         } else {
