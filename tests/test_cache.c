@@ -68,10 +68,11 @@ START_TEST (test_libvmi_v2pcache_flush)
 
     /*
      * A translation in the cache is returned without walking the page
-     * tables, as long as its page is readable. The page tables don't map
-     * this address to the first page of the address space either.
+     * tables, as long as its page is readable and the address the kernel's.
+     * The page tables don't map this address to the first page of the
+     * address space either.
      */
-    addr_t dtb = 0, va = 0x7ffff0000000ull, cached = 0x1000, pa = 0;
+    addr_t dtb = 0, va = 0xfffff7fff0000000ull, user_va = 0x7ffff0000000ull, cached = 0x1000, pa = 0;
     ck_assert_msg(VMI_SUCCESS == vmi_get_vcpureg(vmi, &dtb, CR3, 0), "failed to read CR3");
     dtb &= ~0xfffull;
 
@@ -80,6 +81,11 @@ START_TEST (test_libvmi_v2pcache_flush)
 
     status_t ret = vmi_pagetable_lookup(vmi, dtb, va, &pa);
     ck_assert_msg(VMI_SUCCESS == ret && pa == cached, "translation added to the cache not used");
+
+    /* what a process maps is its own to change: never from the cache */
+    vmi_v2pcache_add(vmi, user_va, dtb, cached);
+    ret = vmi_pagetable_lookup(vmi, dtb, user_va, &pa);
+    ck_assert_msg(VMI_SUCCESS != ret || pa != cached, "translation of a user address taken from the cache");
 
     /* flushing another address space keeps it */
     vmi_v2pcache_flush(vmi, dtb + 0x1000);

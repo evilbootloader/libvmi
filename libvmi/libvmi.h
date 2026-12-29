@@ -2689,7 +2689,8 @@ void vmi_v2pcache_nested_flush(
 
 /**
  * Adds one entry to LibVMI's internal virtual to physical address
- * cache.
+ * cache. Only those of the kernel's half of an address space are used: the
+ * page tables are walked for every read of what a process maps for itself.
  *
  * @param[in] vmi LibVMI instance
  * @param[in] va Virtual address

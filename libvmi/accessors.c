@@ -823,6 +823,29 @@ vmi_pagetable_lookup(
     return vmi_pagetable_lookup_cache(vmi, pt, vaddr, paddr);
 }
 
+/*
+ * Whether a translation may come from the cache. Nothing tells LibVMI when the guest changes a mapping,
+ * and in its own half of the address space a process does that with one system call: a cached translation
+ * would give the page that was at the address before, readable as ever. So there the page tables are
+ * walked for every read, three reads more of pages that are mapped here already. The kernel's half is not
+ * the process's to change.
+ */
+static inline bool v2p_cacheable(page_mode_t pm, addr_t vaddr)
+{
+    switch (pm) {
+        case VMI_PM_IA32E:
+            return VMI_GET_BIT(vaddr, 47);
+        case VMI_PM_AARCH64:
+            return VMI_GET_BIT(vaddr, 55);
+        case VMI_PM_LEGACY: // intentional fall-through
+        case VMI_PM_PAE:    // intentional fall-through
+        case VMI_PM_AARCH32:
+            return vaddr >= 0xc0000000; // the highest a process gets to; with 2 GiB for each, half the kernel's is walked too
+        default:
+            return true; // nested page tables: guest-physical addresses, no process has a hand in them
+    }
+}
+
 status_t vmi_nested_pagetable_lookup (
     vmi_instance_t vmi,
     addr_t npt,
@@ -846,8 +869,10 @@ status_t vmi_nested_pagetable_lookup (
     }
 #endif
 
+    const bool cacheable = v2p_cacheable(pm, vaddr);
+
     /* check if entry exists in the cache */
-    if (VMI_SUCCESS == v2p_cache_get(vmi, vaddr, pt, npt, paddr)) {
+    if (cacheable && VMI_SUCCESS == v2p_cache_get(vmi, vaddr, pt, npt, paddr)) {
 
         /* verify that address is still valid */
         uint8_t value = 0;
@@ -881,11 +906,13 @@ status_t vmi_nested_pagetable_lookup (
 
     if (valid_npm(npm)) {
         *naddr = info.naddr;
-        v2p_cache_set(vmi, vaddr, pt, npt, info.naddr);
+        if (cacheable)
+            v2p_cache_set(vmi, vaddr, pt, npt, info.naddr);
         return VMI_SUCCESS;
     }
 
-    v2p_cache_set(vmi, vaddr, pt, 0, info.paddr);
+    if (cacheable)
+        v2p_cache_set(vmi, vaddr, pt, 0, info.paddr);
     return VMI_SUCCESS;
 }
 
@@ -917,10 +944,12 @@ status_t vmi_pagetable_lookup_cache(
         .pm = vmi->page_mode
     };
 
+    const bool cacheable = v2p_cacheable(vmi->page_mode, vaddr);
+
     *paddr = 0;
 
     /* check if entry exists in the cache */
-    if (VMI_SUCCESS == v2p_cache_get(vmi, vaddr, pt, 0, paddr)) {
+    if (cacheable && VMI_SUCCESS == v2p_cache_get(vmi, vaddr, pt, 0, paddr)) {
 
         /* verify that address is still valid */
         uint8_t value = 0;
@@ -943,7 +972,8 @@ status_t vmi_pagetable_lookup_cache(
     /* add this to the cache */
     if (ret == VMI_SUCCESS) {
         *paddr = info.paddr;
-        v2p_cache_set(vmi, vaddr, pt, 0, info.paddr);
+        if (cacheable)
+            v2p_cache_set(vmi, vaddr, pt, 0, info.paddr);
 
         vmi->last_pagetable_lookup_fault.valid = false;
     } else {
@@ -989,7 +1019,8 @@ status_t vmi_pagetable_lookup_extended(
 
     /* add this to the cache */
     if (ret == VMI_SUCCESS) {
-        v2p_cache_set(vmi, vaddr, pt, 0, info->paddr);
+        if (v2p_cacheable(vmi->page_mode, vaddr))
+            v2p_cache_set(vmi, vaddr, pt, 0, info->paddr);
 
         vmi->last_pagetable_lookup_fault.valid = false;
     } else {
