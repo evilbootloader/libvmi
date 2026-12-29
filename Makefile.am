@@ -243,12 +243,12 @@ if LINUX
     examples_vmi_linux_offsets_CFLAGS = $(GLIB_CFLAGS)
     examples_vmi_linux_offsets_LDADD = $(GLIB_LIBS) libvmi/libvmi.la
 
-    examples_vmi_dmesg_SOURCES = examples/dmesg.c
+    examples_vmi_dmesg_SOURCES = examples/dmesg.c examples/print-text.h
     examples_vmi_linux_offsets_SOURCES = examples/linux-offsets.c
 endif
 
-    examples_vmi_process_list_SOURCES = examples/process-list.c
-    examples_vmi_module_list_SOURCES = examples/module-list.c
+    examples_vmi_process_list_SOURCES = examples/process-list.c examples/print-text.h
+    examples_vmi_module_list_SOURCES = examples/module-list.c examples/print-text.h
     examples_vmi_dump_memory_SOURCES = examples/dump-memory.c
     examples_vmi_win_guid_SOURCES = examples/win-guid.c examples/win-guid.h
     examples_vmi_win_offsets_SOURCES = examples/win-offsets.c

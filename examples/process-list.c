@@ -33,6 +33,10 @@
 #include <getopt.h>
 
 #include <libvmi/libvmi.h>
+#include "print-text.h"
+
+/* Bytes of a process's name in the kernel: 15 or 16 on Windows and Linux, 20 and 33 on FreeBSD and OS X */
+#define NAME_MAX_LEN 33
 
 int main (int argc, char **argv)
 {
@@ -234,7 +238,9 @@ int main (int argc, char **argv)
         }
 
         /* print out the process name */
-        printf("[%5d] %s (struct addr:%"PRIx64")\n", pid, procname, current_process);
+        printf("[%5d] ", pid);
+        print_text(procname, NAME_MAX_LEN);
+        printf(" (struct addr:%"PRIx64")\n", current_process);
         if (procname) {
             free(procname);
             procname = NULL;

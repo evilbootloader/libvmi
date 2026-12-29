@@ -31,6 +31,10 @@
 #include <stdio.h>
 
 #include <libvmi/libvmi.h>
+#include "print-text.h"
+
+/* More than a module's name has: 56 bytes on Linux, a file name on Windows */
+#define NAME_MAX_LEN 1024
 
 int
 main(
@@ -113,7 +117,9 @@ main(
             } else {
                 modname = vmi_read_str_va(vmi, next_module + 8, 0);
             }
-            printf("%s\n", modname);
+            if (modname)
+                print_text(modname, NAME_MAX_LEN);
+            printf("\n");
             free(modname);
         } else if (VMI_OS_WINDOWS == vmi_get_ostype(vmi)) {
 
@@ -136,7 +142,8 @@ main(
             if (us &&
                     VMI_SUCCESS == vmi_convert_str_encoding(us, &out,
                             "UTF-8")) {
-                printf("%s\n", out.contents);
+                print_text((char*)out.contents, NAME_MAX_LEN);
+                printf("\n");
                 //            if (us &&
                 //                VMI_SUCCESS == vmi_convert_string_encoding (us, &out, "WCHAR_T")) {
                 //                printf ("%ls\n", out.contents);

@@ -36,6 +36,7 @@
 #include <libvmi/libvmi.h>
 #define LIBVMI_EXTRA_JSON
 #include <libvmi/libvmi_extra.h>
+#include "print-text.h"
 
 static vmi_instance_t vmi;
 
@@ -205,7 +206,8 @@ int main (int argc, char **argv)
         /* text is not null terminated so we copy it and add \0 */
         memcpy(toprint, text, text_len);
         toprint[text_len] = '\0';
-        printf("%s\n", toprint);
+        print_text((char*)toprint, text_len);
+        printf("\n");
         free(toprint);
 
         pos += len;
