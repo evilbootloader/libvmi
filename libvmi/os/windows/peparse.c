@@ -118,6 +118,36 @@ get_aof_index(
         return -1;
 }
 
+// strcmp(symbol, name at ctx). Reads no more of the name than symbol is long: the image says where
+// its names are, and can give all of them the same one without an end.
+static status_t
+compare_name(
+    vmi_instance_t vmi,
+    const char *symbol,
+    const access_context_t *ctx,
+    int *cmp)
+{
+    access_context_t _ctx = *ctx;
+    const size_t len = strlen(symbol) + 1;
+    size_t done = 0;
+
+    while (done < len) {
+        char name[128];
+        size_t bytes_read = 0;
+
+        _ctx.addr = ctx->addr + done;
+        if (VMI_FAILURE == vmi_read(vmi, &_ctx, MIN(len - done, sizeof(name)), name, &bytes_read) && !bytes_read)
+            return VMI_FAILURE;
+
+        *cmp = strncmp(symbol + done, name, bytes_read);
+        if (*cmp || memchr(name, 0, bytes_read))
+            return VMI_SUCCESS;
+        done += bytes_read;
+    }
+
+    return VMI_SUCCESS;
+}
+
 // Finds the index of the exported symbol specified - linear search
 int
 get_aon_index_linear(
@@ -134,16 +164,11 @@ get_aon_index_linear(
         uint32_t str_rva = 0;
 
         if (VMI_SUCCESS == vmi_read_32(vmi, &_ctx, &str_rva) && str_rva) {
+            int cmp = 0;
             _ctx.addr = ctx->addr+str_rva;
-            char *rva = vmi_read_str(vmi, &_ctx);
 
-            if (NULL != rva) {
-                if (strncmp(rva, symbol, strlen(rva)) == 0) {
-                    free(rva);
-                    return (int) i;
-                }
-            }
-            free(rva);
+            if (VMI_SUCCESS == compare_name(vmi, symbol, &_ctx, &cmp) && !cmp)
+                return (int) i;
         }
     }
 
@@ -165,7 +190,6 @@ find_aon_idx_bin(
     access_context_t _ctx = *ctx;
     int mid, cmp;
     uint32_t str_rva = 0;   // RVA of curr name
-    char *name = 0; // curr name
 
     if (high < low || depth >= PEPARSE_MAX_AON_DEPTH)
         goto not_found;
@@ -177,14 +201,10 @@ find_aon_idx_bin(
     if (VMI_FAILURE == vmi_read_32(vmi, &_ctx, &str_rva) || !str_rva)
         goto not_found;
 
-    // get the curr string & compare to symbol
+    // compare the curr string to symbol
     _ctx.addr = ctx->addr + str_rva;
-    name = vmi_read_str(vmi, &_ctx);
-    if (!name)
+    if (VMI_FAILURE == compare_name(vmi, symbol, &_ctx, &cmp))
         goto not_found;
-
-    cmp = strcmp(symbol, name);
-    free(name);
 
     if (cmp < 0) {  // symbol < name ==> try lower region
         return find_aon_idx_bin(vmi, symbol, aon_base_va, low, mid - 1, ctx, depth + 1);
