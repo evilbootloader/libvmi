@@ -829,6 +829,26 @@ void process_response ( event_response_t response, vmi_event_t *event, vm_event_
     }
 }
 
+/*
+ * What an event that was to be injected into the vCPU came to. Xen keeps one per vCPU, so it refuses
+ * while another one waits, such as a page fault the callback asked for. The guest can bring that
+ * about, and the vCPU can go on: it takes the waiting event first, and an INT3 runs again after it.
+ */
+static
+status_t injection_result(const char *what, int rc)
+{
+    if ( rc >= 0 )
+        return VMI_SUCCESS;
+
+    if ( EBUSY == errno ) {
+        dbprint(VMI_DEBUG_XEN, "%s not injected, another event is pending\n", what);
+        return VMI_SUCCESS;
+    }
+
+    errprint("Xen event error %d injecting a %s\n", rc, what);
+    return VMI_FAILURE;
+}
+
 static
 status_t process_software_breakpoint(vmi_instance_t vmi, vm_event_compat_t *vmec)
 {
@@ -898,12 +918,7 @@ status_t process_software_breakpoint(vmi_instance_t vmi, vm_event_compat_t *vmec
                                             0    /* cr2 need not be preserved */
                                            );
 
-    if (rc < 0) {
-        errprint("%s : Xen event error %d re-injecting software breakpoint\n", __FUNCTION__, rc);
-        return VMI_FAILURE;
-    }
-
-    return VMI_SUCCESS;
+    return injection_result("software breakpoint", rc);
 }
 
 static
@@ -1209,12 +1224,7 @@ status_t process_debug_exception(vmi_instance_t vmi, vm_event_compat_t *vmec)
                                             vmec->debug_exception.type, -1,
                                             vmec->debug_exception.insn_length,
                                             vmec->data.regs.x86.cr2);
-    if (rc < 0) {
-        errprint("%s error %d injecting debug exception\n", __FUNCTION__, rc);
-        return VMI_FAILURE;
-    }
-
-    return VMI_SUCCESS;
+    return injection_result("debug exception", rc);
 }
 
 static
