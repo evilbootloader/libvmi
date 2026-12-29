@@ -226,6 +226,9 @@ typedef struct {
     int (*xc_altp2m_set_mem_access)
     (xc_interface *xch, uint32_t domain_id, uint16_t view_id, xen_pfn_t gfn, xenmem_access_t access);
 
+    int (*xc_altp2m_get_mem_access)
+    (xc_interface *xch, uint32_t domain_id, uint16_t view_id, xen_pfn_t gfn, xenmem_access_t *access);
+
     int (*xc_altp2m_change_gfn)
     (xc_interface *xch, uint32_t domain_id, uint16_t view_id, xen_pfn_t old_gfn, xen_pfn_t new_gfn );
 

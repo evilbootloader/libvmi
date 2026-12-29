@@ -158,6 +158,11 @@ typedef struct driver_interface {
         addr_t gpfn,
         vmi_mem_access_t,
         uint16_t vmm_pagetable_id);
+    status_t (*get_mem_access_ptr)(
+        vmi_instance_t,
+        addr_t gpfn,
+        uint16_t vmm_pagetable_id,
+        vmi_mem_access_t *);
     status_t (*set_mem_access_range_ptr)(
         vmi_instance_t,
         addr_t gpfn_start,

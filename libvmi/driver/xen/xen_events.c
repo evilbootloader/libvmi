@@ -69,6 +69,30 @@ status_t xen_set_mem_access(vmi_instance_t vmi, addr_t gpfn,
     return VMI_SUCCESS;
 }
 
+// Fails without a message: the page may not be in the view, which is an answer for the caller
+status_t xen_get_mem_access(vmi_instance_t vmi, addr_t gpfn, uint16_t altp2m_idx,
+                            vmi_mem_access_t *page_access_flag)
+{
+    static const vmi_mem_access_t flags[] = {
+        VMI_MEMACCESS_N, VMI_MEMACCESS_W, VMI_MEMACCESS_X, VMI_MEMACCESS_RW, VMI_MEMACCESS_WX,
+        VMI_MEMACCESS_RWX, VMI_MEMACCESS_W2X, VMI_MEMACCESS_RWX2N
+    };
+    xen_instance_t *xen = xen_get_instance(vmi);
+    xenmem_access_t access, set;
+
+    if ( !altp2m_idx || !xen->libxcw.xc_altp2m_get_mem_access ||
+            xen->libxcw.xc_altp2m_get_mem_access(xen_get_xchandle(vmi), xen_get_domainid(vmi), altp2m_idx, gpfn, &access) )
+        return VMI_FAILURE;
+
+    for ( size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); i++ ) {
+        if ( VMI_SUCCESS == convert_vmi_flags_to_xenmem(flags[i], &set) && set == access ) {
+            *page_access_flag = flags[i];
+            return VMI_SUCCESS;
+        }
+    }
+    return VMI_FAILURE;
+}
+
 status_t xen_set_mem_access_range(vmi_instance_t vmi, addr_t gpfn_start, addr_t gpfn_end,
                                   vmi_mem_access_t page_access_flag, uint16_t altp2m_idx)
 {
@@ -4144,6 +4168,7 @@ status_t xen_init_events(
     vmi->driver.set_reg_access_ptr = &xen_set_reg_access;
     vmi->driver.set_intr_access_ptr = &xen_set_intr_access;
     vmi->driver.set_mem_access_ptr = &xen_set_mem_access;
+    vmi->driver.get_mem_access_ptr = &xen_get_mem_access;
     vmi->driver.set_mem_access_range_ptr = &xen_set_mem_access_range;
     vmi->driver.start_single_step_ptr = &xen_start_single_step;
     vmi->driver.stop_single_step_ptr = &xen_stop_single_step;

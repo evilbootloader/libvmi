@@ -787,6 +787,21 @@ status_t vmi_set_mem_event(
     uint16_t vmm_pagetable_id) NOEXCEPT;
 
 /**
+ * Get what vmi_set_mem_event set on a page, as the hypervisor has it now.
+ *
+ * @param[in] vmi LibVMI instance
+ * @param[in] gfn Guest page-frame number
+ * @param[in] vmm_pagetable_id The VMM pagetable ID, not 0: that is the VM's own
+ * @param[out] access Event type on the page, VMI_MEMACCESS_N for none
+ * @return VMI_SUCCESS, or VMI_FAILURE: also when the page is not in that pagetable
+ */
+status_t vmi_get_mem_access(
+    vmi_instance_t vmi,
+    addr_t gfn,
+    uint16_t vmm_pagetable_id,
+    vmi_mem_access_t *access) NOEXCEPT;
+
+/**
  * Set mem event on a range of pages. Intended to be used when already registered a generic
  * violation-type based mem access event handlers.
  *

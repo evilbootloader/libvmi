@@ -565,6 +565,22 @@ driver_set_mem_access(
     return vmi->driver.set_mem_access_ptr(vmi, gpfn, page_access_flag, vmm_pagetable_id);
 }
 
+// Checked in every build: only the Xen driver has it
+static inline status_t
+driver_get_mem_access(
+    vmi_instance_t vmi,
+    addr_t gpfn,
+    uint16_t vmm_pagetable_id,
+    vmi_mem_access_t *page_access_flag)
+{
+    if (!vmi->driver.initialized || !vmi->driver.get_mem_access_ptr) {
+        dbprint(VMI_DEBUG_DRIVER, "WARNING: driver_get_mem_access function not implemented.\n");
+        return VMI_FAILURE;
+    }
+
+    return vmi->driver.get_mem_access_ptr(vmi, gpfn, vmm_pagetable_id, page_access_flag);
+}
+
 static inline status_t
 driver_set_mem_access_range(
     vmi_instance_t vmi,

@@ -803,6 +803,21 @@ vmi_set_mem_event(
 }
 
 status_t
+vmi_get_mem_access(
+    vmi_instance_t vmi,
+    addr_t gfn,
+    uint16_t slat_id,
+    vmi_mem_access_t *access)
+{
+#ifdef ENABLE_SAFETY_CHECKS
+    if (!vmi || !access)
+        return VMI_FAILURE;
+#endif
+
+    return driver_get_mem_access(vmi, gfn, slat_id, access);
+}
+
+status_t
 vmi_set_mem_event_range(
     vmi_instance_t vmi,
     addr_t gfn_start,
