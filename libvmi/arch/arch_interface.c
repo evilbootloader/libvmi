@@ -58,8 +58,13 @@ static status_t get_vcpu_page_mode_x86(vmi_instance_t vmi, unsigned long vcpu, p
     /* PG Flag --> CR0, bit 31 == 1 --> paging enabled */
     if (!VMI_GET_BIT(cr0, 31)) {
         dbprint(VMI_DEBUG_PTLOOKUP, "Paging disabled for this VM, only physical addresses supported.\n");
-        vmi->page_mode = VMI_PM_NONE;
-        vmi->x86.pse = 0;
+        /* A guest can turn paging off on one vCPU while it runs: that is this vCPU's mode, not the VM's */
+        if ( out_pm ) {
+            *out_pm = VMI_PM_NONE;
+        } else {
+            vmi->page_mode = VMI_PM_NONE;
+            vmi->x86.pse = 0;
+        }
 
         ret = VMI_SUCCESS;
         goto _exit;
