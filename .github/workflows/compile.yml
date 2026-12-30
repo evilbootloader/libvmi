@@ -2,6 +2,8 @@ name: compile
 on:
   pull_request:
     branches: [ master ]
+permissions:
+  contents: read
 jobs:
   compile:
     strategy:
@@ -18,6 +20,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v3
+        with:
+          persist-credentials: false   # libkvmi's build scripts run beside this checkout
 
       - name: Install dependencies
         run: |

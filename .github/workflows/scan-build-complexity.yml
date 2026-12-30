@@ -2,6 +2,8 @@ name: scan-build and complexity analysis
 on:
   pull_request:
     branches: [ master ]
+permissions:
+  contents: read
 jobs:
   scan-build:
     runs-on: ubuntu-latest
@@ -12,6 +14,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v3
+        with:
+          persist-credentials: false   # libkvmi's build scripts run beside this checkout
 
       - name: install dependencies
         run: |
@@ -45,6 +49,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v3
+        with:
+          persist-credentials: false   # libkvmi's build scripts run beside this checkout
 
       - name: install dependencies
         run: |
@@ -90,6 +96,7 @@ jobs:
       - uses: actions/checkout@v3
         with:
           ref: master
+          persist-credentials: false
 
       - name: calculate complexity of master
         run: |
